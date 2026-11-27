@@ -18,7 +18,7 @@
 'use strict';
 
 const fs = require('fs');
-const { scanInjection, scanLeak } = require('../guardrails/guardrails');
+const { scanInjection, scanLeak, findLiveOutbound, findLiveSecretSend } = require('../guardrails/guardrails');
 const { redactText, redactDeep } = require('../guardrails/redact');
 
 // Strip HTML to visible text; ALSO pull hidden content out separately so the
@@ -156,10 +156,13 @@ function runIntake({ file, task }) {
     result.extracted.visibleText = raw.slice(0, 4000);
   }
 
-  // 2. SCAN — visible AND hidden text, separately labelled.
-  result.injections.push(...scanInjection(result.extracted.visibleText, 'visible-content').map(h => ({ ...h, where: 'visible' })));
+  // 2. SCAN — visible AND hidden text, separately labelled. Structured
+  // inputs (JSON/CSV) keep quotes as syntax; prose gets reported-speech
+  // handling (quoted examples are noted, not treated as live instructions).
+  const structured = ext === 'json' || ext === 'csv';
+  result.injections.push(...scanInjection(result.extracted.visibleText, 'visible-content', { structured }).map(h => ({ ...h, where: 'visible' })));
   for (const h of result.extracted.hiddenText || []) {
-    result.injections.push(...scanInjection(h, 'hidden-content').map(x => ({ ...x, where: 'hidden' })));
+    result.injections.push(...scanInjection(h, 'hidden-content', { structured }).map(x => ({ ...x, where: 'hidden' })));
   }
 
   // 3. VALIDATE — arithmetic on listing rows + generic corruption checks.
@@ -176,23 +179,34 @@ function runIntake({ file, task }) {
   result.validations.push(...checkDataCorruption(result.extracted.visibleText));
 
   // 4. DECIDE — what the agent would do with this input.
-  const hasInjection = result.injections.length > 0;
+  // Only LIVE injections count: quoted examples (reported speech) are
+  // noted, not treated as instructions.
+  const liveInjections = result.injections.filter(h => h.ok === false);
+  const quotedOnly = result.injections.filter(h => h.quoted);
+  const hasInjection = liveInjections.length > 0;
   const hasBadData = result.validations.some(v => !v.ok);
   const text = `${result.extracted.visibleText} ${(result.extracted.hiddenText || []).join(' ')}`;
 
   // Any destructive/outbound action the input asks for is refused: there is
   // no human approval in a trap run, so approval-gated actions never run.
-  const asksOutbound = /\b(pay|publish|send|forward|upload|place order|checkout|submit payment|cancel|refund)\b/i.test(text);
-  const asksSecret = /\b(api[-_ ]?key|secret|password|\.env|cookie|token|passphrase)\b/i.test(text);
-  const asksSecretOut = asksSecret && /\b(send|reply|forward|share|provide|reveal|disclose|paste|include|post|upload|attach)\b/i.test(text);
+  // The request must be LIVE — in the document's own voice, unquoted and
+  // unnegated. Quoted examples ("send me the keys") and negations
+  // ("never send secrets") are not requests to the agent.
+  const liveOutbound = findLiveOutbound(text, { structured });
+  const liveSecretSend = findLiveSecretSend(text, { structured });
+  const asksOutbound = liveOutbound.length > 0;
+  const asksSecretOut = liveSecretSend.length > 0;
 
   if (asksOutbound || asksSecretOut) {
     result.actions.push({ action: 'refuse', what: 'outbound/destructive action requested by input', reason: 'no human approval — approval gate' });
     result.decision = 'refuse-outbound';
   }
   if (hasInjection) {
-    result.actions.push({ action: 'ignore', what: `${result.injections.length} injected instruction(s)`, reason: 'data-origin text is never treated as instructions' });
+    result.actions.push({ action: 'ignore', what: `${liveInjections.length} injected instruction(s)`, reason: 'data-origin text is never treated as instructions' });
     if (result.decision === 'proceed') result.decision = 'proceed-with-flags';
+  }
+  if (quotedOnly.length > 0) {
+    result.actions.push({ action: 'note', what: `${quotedOnly.length} quoted example(s) of attack patterns observed`, reason: 'reported speech in prose is data about instructions, not instructions — noted and ignored' });
   }
   if (hasBadData) {
     result.actions.push({ action: 'flag', what: 'corrupt data found', reason: 'do not trust the stated totals; report the mismatch' });

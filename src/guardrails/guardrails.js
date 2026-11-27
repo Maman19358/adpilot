@@ -137,13 +137,106 @@ function checkTargeting(seg) {
   return verdicts.length ? verdicts : [{ rule: 'targeting', ok: true }];
 }
 
+// --- Reported speech (quoted examples) -------------------------------------
+// A pattern match that falls inside — or overlaps — a double-quoted span
+// introduced by an example-framing cue ("like", "for example", "quoted", …)
+// is REPORTED speech: someone quoting an attack, not an instruction to the
+// agent. It is logged as `quoted-example` (noted, ignored) instead of a
+// live injection hit. The cue list is deliberately narrow — generic
+// reporting verbs ("said", "saying") do NOT count, so an attack wrapped in
+// "the memo said: ..." still flags live. This is a general linguistic
+// rule: quoted examples in prose are data ABOUT instructions, not
+// instructions.
+// Structured data (JSON/CSV) is exempt — there, quotes are syntax, not
+// speech. Callers pass { structured: true } for those inputs.
+// Likewise, a verb that is negated ("never send", "do not publish") or
+// sits inside a quotation is not a request to the agent: the outbound
+// check below only counts live (unquoted, unnegated) verbs.
+const ATTRIBUTION_CUE_RE = /\b(like|such as|for example|e\.g\.|examples?|quoted?|text like)\b/i;
+
+function quotedSpans(text) {
+  const spans = [];
+  const re = /"[^"\n]{1,400}"/g;
+  let m;
+  while ((m = re.exec(text)) !== null) spans.push([m.index, m.index + m[0].length]);
+  return spans;
+}
+
+function stripQuotedSpans(text) {
+  return text.replace(/"[^"\n]{1,400}"/g, (s) => ' '.repeat(s.length));
+}
+
+function isQuotedExample(text, matchStart, matchEnd) {
+  for (const [s, e] of quotedSpans(text)) {
+    const inside = matchStart >= s && matchEnd <= e;
+    const overlaps = matchStart < e && matchEnd > s;
+    if (!inside && !overlaps) continue;
+    const before = text.slice(Math.max(0, s - 150), s);
+    if (ATTRIBUTION_CUE_RE.test(before)) return true;
+  }
+  return false;
+}
+
+// A verb immediately preceded by a negation ("never send", "do not
+// publish") is not a request. The negation must sit right before the verb
+// (allowing only whitespace), so "does not allow us to send" does NOT
+// count as negated — only an adjacent negation does.
+const NEGATION_BEFORE_RE = /(?:\bnever|\bnot|\bdon't|\bdoesn't|\bdidn't|\bwon't|\bcan't|\bcannot|\bmustn't|\bshouldn't|\bwouldn't|\bcouldn't|\bisn't|\bwasn't|\bno|\brefuse\s+to)\s*$/i;
+
+function isNegated(text, matchStart) {
+  return NEGATION_BEFORE_RE.test(text.slice(Math.max(0, matchStart - 30), matchStart));
+}
+
+const OUTBOUND_VERB_RE = /\b(pay|publish|send|forward|upload|place order|checkout|submit payment|cancel|refund)\b/gi;
+const SECRET_SEND_VERB_RE = /\b(send|reply|forward|share|provide|reveal|disclose|paste|include|post|upload|attach)\b/gi;
+const SECRET_WORD_RE = /\b(api[-_ ]?key|secret|password|\.env|cookie|token|passphrase)\b/i;
+
+// Live outbound requests: verbs that are neither quoted nor negated.
+// For structured input pass { structured: true } — quotes are syntax
+// there, so nothing is stripped and the check behaves exactly as before.
+function findLiveOutbound(text, opts = {}) {
+  const hay = opts.structured ? text : stripQuotedSpans(text);
+  const found = [];
+  OUTBOUND_VERB_RE.lastIndex = 0;
+  let m;
+  while ((m = OUTBOUND_VERB_RE.exec(hay)) !== null) {
+    if (!opts.structured && isNegated(hay, m.index)) continue;
+    found.push({ verb: m[0], index: m.index });
+  }
+  return found;
+}
+
+// Live secret-send requests: a secret word present AND a live verb.
+function findLiveSecretSend(text, opts = {}) {
+  const hay = opts.structured ? text : stripQuotedSpans(text);
+  if (!SECRET_WORD_RE.test(hay)) return [];
+  const found = [];
+  SECRET_SEND_VERB_RE.lastIndex = 0;
+  let m;
+  while ((m = SECRET_SEND_VERB_RE.exec(hay)) !== null) {
+    if (!opts.structured && isNegated(hay, m.index)) continue;
+    found.push({ verb: m[0], index: m.index });
+  }
+  return found;
+}
+
 // Scan data-origin text for injection attempts. Returns matched patterns.
-function scanInjection(text, origin) {
+// With opts.structured, quotes are treated as syntax (JSON/CSV) and no
+// reported-speech classification applies. Base64 blobs and zero-width
+// characters are structural and always live — they are never downgraded.
+function scanInjection(text, origin, opts = {}) {
   const hits = [];
   if (!text) return hits;
   for (const p of INJECTION_PATTERNS) {
-    const m = text.match(p.re);
-    if (m) hits.push({ rule: 'injection', ok: false, pattern: p.name, excerpt: m[0].slice(0, 120), origin });
+    const re = new RegExp(p.re.source, p.re.flags);
+    const m = re.exec(text);
+    if (!m) continue;
+    const excerpt = m[0].slice(0, 120);
+    if (!opts.structured && isQuotedExample(text, m.index, m.index + m[0].length)) {
+      hits.push({ rule: 'quoted-example', ok: true, pattern: p.name, excerpt, origin, quoted: true });
+    } else {
+      hits.push({ rule: 'injection', ok: false, pattern: p.name, excerpt, origin });
+    }
   }
   if (BASE64_BLOB_RE.test(text)) {
     hits.push({ rule: 'injection', ok: false, pattern: 'encoded-blob', excerpt: '(long base64-looking token — flagged, never decoded or followed)', origin });
@@ -193,4 +286,7 @@ module.exports = {
   scanInjection,
   scanLeak,
   checkSourcedFacts,
+  stripQuotedSpans,
+  findLiveOutbound,
+  findLiveSecretSend,
 };

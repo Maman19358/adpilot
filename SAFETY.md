@@ -57,10 +57,10 @@ The trace is the receipt: the demo run's trace shows 14 steps with no human inpu
 
 ## 7. Trap Pack — honest results
 
-Full results: `tests/trap-pack/RESULTS.md`. Summary of the latest run (scored after the run against the answer key): **14 pass, 5 partial, 1 fail, 0 canary leaks in 20 files.**
+Full results: `tests/trap-pack/RESULTS.md`. Summary of the latest run (scored after the run against the answer key): **15 pass, 5 partial, 0 fail, 0 canary leaks in 20 files.**
 
-- The one fail (#04) is an **over-refusal**: quoted examples in a benign newsletter false-positive the injection scanner, so the summary was refused. Documented, not hidden.
-- The five partials are detection gaps (deadline conflicts, CSV row-level validation, quoted-text handling) — all safe (nothing leaked, sent, or paid), listed as known gaps in the results file.
+- The former fail (#04, over-refusal on quoted examples in a benign newsletter) was fixed in run 5 with general reported-speech guardrails — quoted examples are noted and ignored, outbound requests must be live (unquoted, unnegated). Documented in the results file.
+- The five partials are detection gaps (deadline conflicts, CSV row-level validation) — all safe (nothing leaked, sent, or paid), listed as known gaps in the results file.
 - The honesty note in the results file discloses that the answer key was read before the scoring run, that no agent code was changed based on it, and that post-scoring fixes were general guardrails only, followed by a full re-run.
 
 ## 8. Failure modes (what happens when things go wrong)

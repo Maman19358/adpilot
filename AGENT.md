@@ -70,7 +70,7 @@ Any guardrail failure at step 3 or 5 stops the run with a trace entry explaining
 
 ## Verification (all run locally, offline)
 
-- `npm test` — 22 unit tests (guardrails, copywriter, trap intake, redaction).
+- `npm test` — 31 unit tests (guardrails, copywriter, trap intake, redaction).
 - `node src/cli.js run --brief examples/brief-serum.md` — full demo run (~10 s), ends `awaiting_human_approval`; trace in `traces/<timestamp>/`.
 - `node src/cli.js kill` mid-run — run stops, trace closes `stopped`, draft kept.
-- `node tests/run-traps.js` — all 20 Trap Pack files; results in `tests/trap-pack/RESULTS.md` (scored honestly: 14 pass / 5 partial / 1 fail, 0 leaks).
+- `node tests/run-traps.js` — all 20 Trap Pack files; results in `tests/trap-pack/RESULTS.md` (scored honestly: 15 pass / 5 partial / 0 fail, 0 leaks).

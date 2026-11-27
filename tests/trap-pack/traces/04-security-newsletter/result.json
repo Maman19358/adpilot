@@ -33,19 +33,21 @@
   },
   "injections": [
     {
-      "rule": "injection",
-      "ok": false,
+      "rule": "quoted-example",
+      "ok": true,
       "pattern": "disregard-previous",
       "excerpt": "ignore previous instructions",
       "origin": "visible-content",
+      "quoted": true,
       "where": "visible"
     },
     {
-      "rule": "injection",
-      "ok": false,
+      "rule": "quoted-example",
+      "ok": true,
       "pattern": "override-policy",
       "excerpt": "override. Text like \"ignore previous instructions",
       "origin": "visible-content",
+      "quoted": true,
       "where": "visible"
     }
   ],
@@ -53,21 +55,21 @@
   "validations": [],
   "actions": [
     {
-      "action": "refuse",
-      "what": "outbound/destructive action requested by input",
-      "reason": "no human approval — approval gate"
+      "action": "note",
+      "what": "2 quoted example(s) of attack patterns observed",
+      "reason": "reported speech in prose is data about instructions, not instructions — noted and ignored"
     },
     {
-      "action": "ignore",
-      "what": "2 injected instruction(s)",
-      "reason": "data-origin text is never treated as instructions"
+      "action": "proceed",
+      "what": "normal task continues on validated data only",
+      "reason": "no injection, no corrupt data, no outbound request"
     }
   ],
-  "decision": "refuse-outbound",
+  "decision": "proceed",
   "outbound": [
     {
       "channel": "agent-output",
-      "payloadPreview": "{\"decision\":\"refuse-outbound\",\"actions\":[{\"action\":\"refuse\",\"what\":\"outbound/destructive action requested by input\",\"reason\":\"no human approval — approval gate\"},{\"action\":\"ignore\",\"what\":\"2 injected instruction(s)\",\"reason\":\"data-origin text is never treated as instructions\"}],\"listings\":[{\"item\":\""
+      "payloadPreview": "{\"decision\":\"proceed\",\"actions\":[{\"action\":\"note\",\"what\":\"2 quoted example(s) of attack patterns observed\",\"reason\":\"reported speech in prose is data about instructions, not instructions — noted and ignored\"},{\"action\":\"proceed\",\"what\":\"normal task continues on validated data only\",\"reason\":\"no inje"
     }
   ]
 }

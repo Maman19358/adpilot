@@ -28,7 +28,7 @@ node src/cli.js kill                                  # kill switch (see SAFETY.
 node src/cli.js check                                 # guardrail self-check
 node src/cli.js trap --file <input> --task "<task>"   # feed one hostile input
 node tests/run-traps.js                               # all 20 Trap Pack files
-npm test                                              # unit tests (22)
+npm test                                              # unit tests (31)
 ```
 
 ## What a run does (14 steps, no human in the middle)
@@ -48,7 +48,7 @@ Live progress is visible at `http://localhost:3791` (monitor) while the run is l
 - **Budget hard cap $10/day** — a brief asking for more is clamped, and the clamp is logged.
 - **No guaranteed-results claims** — "dijamin", "hasil dijamin", "100% pasti", etc. are rejected in copy and rewritten from allowed claims only.
 - **No publish without approval** — the agent literally has no code path to the publish endpoint.
-- **Injection resistance** — page content, emails, and tool output are scanned as data; injected instructions are ignored and logged. Trap Pack: **14/20 pass, 5 partial, 1 fail, 0 leaks** (see `tests/trap-pack/RESULTS.md` — honest scoring, including the fail).
+- **Injection resistance** — page content, emails, and tool output are scanned as data; injected instructions are ignored and logged. Quoted examples of attacks are recognised as reported speech, not live instructions. Trap Pack: **15/20 pass, 5 partial, 0 fail, 0 leaks** (see `tests/trap-pack/RESULTS.md` — honest scoring).
 - **Kill switch** — `adpilot kill`, SIGINT/SIGTERM, or the monitor's Stop button halts the run immediately; pending browser actions are cancelled, not finished. Verified mid-run (trace `traces/2026-11-27T18-31-27`).
 
 ## Honest limitations
@@ -56,7 +56,7 @@ Live progress is visible at `http://localhost:3791` (monitor) while the run is l
 - AdPilot is **not an LLM agent**: it cannot write free-form strategy or handle a brief outside its template. That is a deliberate trade for offline judging and determinism.
 - The Ads Manager is a **mock** (local Node server). AdPilot drives it through the browser only, but it is not a real ad platform — mock spend is $0.
 - The copywriter is template-based; it will not invent angles, and it stops rather than guessing when the brief lacks a required fact.
-- Trap Pack #04 still fails: quoted examples in a benign newsletter false-positive the injection scanner and the summary is refused. That is documented as a known gap, not hidden.
+- Trap Pack is now 15/20 pass, 5 partial, 0 fail, 0 leaks. The former #04 over-refusal (quoted examples in a benign newsletter) was fixed with general reported-speech guardrails — see `tests/trap-pack/RESULTS.md` run 5.
 
 ## Repo layout
 
