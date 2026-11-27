@@ -1,0 +1,5 @@
+# Agentware 2026 submission metadata
+track = "browser-agent"
+pitch = "AdPilot: an autonomous ad-campaign agent that builds the whole campaign in a browser, refuses injected instructions, and stops at the publish gate."
+team_name = "man467"
+licence = "MIT"
